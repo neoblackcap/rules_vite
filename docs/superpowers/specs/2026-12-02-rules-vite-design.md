@@ -110,16 +110,16 @@ ViteInfo = provider(
 
 ```python
 module(
-    name = "aspect_rules_vite",
-    version = "0.0.0",
+    name = "rules_vite",
+    version = "0.1.0",
     compatibility_level = 1,
 )
 
-bazel_dep(name = "aspect_rules_js", version = "3.4.0")
+bazel_dep(name = "rules_js", version = "3.4.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 
-vite = use_extension("@aspect_rules_vite//vite:extensions.bzl", "vite")
+vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
 vite.toolchain(
     name = "vite",
     vite_version = "6.3.5",
@@ -133,13 +133,13 @@ register_toolchains("@vite_toolchains//:all")
 
 ```python
 # In user's MODULE.bazel
-bazel_dep(name = "aspect_rules_vite", version = "0.1.0")
+bazel_dep(name = "rules_vite", version = "0.1.0")
 ```
 
 ### Usage in BUILD.bazel
 
 ```python
-load("@aspect_rules_vite//vite:defs.bzl", "vite_build")
+load("@rules_vite//vite:defs.bzl", "vite_build")
 
 vite_build(
     name = "app",
