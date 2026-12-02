@@ -1,6 +1,6 @@
-const { readFileSync, readdirSync, symlinkSync, mkdirSync, existsSync, lstatSync, readlinkSync } = require('fs');
+const { readFileSync, readdirSync, symlinkSync, mkdirSync, existsSync } = require('fs');
 const { pathToFileURL } = require('url');
-const { join, dirname, resolve, relative } = require('path');
+const { join, dirname } = require('path');
 
 function getFlag(flag, required = true) {
   const argvFlag = process.argv.find((arg) => arg.startsWith(`${flag}=`));
