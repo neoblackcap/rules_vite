@@ -68,7 +68,7 @@ function resolveExecroot() {
     return cwd;
   }
   const depth = bindir.split('/').filter((s) => s && s !== '.').length;
-  return depth ? path.resolve(cwd, Array(depth).fill('..').join('/')) : cwd;
+  return depth ? resolve(cwd, Array(depth).fill('..').join('/')) : cwd;
 }
 
 function toAbsolute(execrootRelativePath) {
