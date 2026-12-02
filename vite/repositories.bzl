@@ -30,7 +30,7 @@ load("@rules_vite//vite:toolchain.bzl", "vite_toolchain")
 
 npm_link_package(
     name = "node_modules/vite",
-    src = "@vite//node_modules/vite",
+    src = "@vite_npm//node_modules/vite",
 )
 
 js_binary(

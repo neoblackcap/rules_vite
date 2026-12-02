@@ -4,7 +4,7 @@ module(
 )
 
 bazel_dep(name = "aspect_rules_js", version = "3.4.0")
-bazel_dep(name = "bazel_lib", version = "3.0.0")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 
@@ -13,11 +13,11 @@ bazel_dep(name = "platforms", version = "1.0.0")
 # hermetically to consumers.
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
-    name = "vite",
+    name = "vite_npm",
     npmrc = "//:.npmrc",
     pnpm_lock = "//vite/private:pnpm-lock.yaml",
 )
-use_repo(npm, "vite")
+use_repo(npm, "vite_npm")
 
 vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
 vite.toolchain(
