@@ -16,7 +16,7 @@ def _toolchains_repo_impl(repository_ctx):
 
 alias(
     name = "resolved_toolchain",
-    actual = "//vite/private:vite_toolchain",
+    actual = "@rules_vite//vite/private:vite_toolchain",
     visibility = ["//visibility:public"],
 )
 
@@ -25,7 +25,7 @@ toolchain(
     name = "vite_toolchain",
     exec_compatible_with = [],
     target_compatible_with = [],
-    toolchain = "//vite/private:vite_toolchain",
+    toolchain = "@rules_vite//vite/private:vite_toolchain",
     toolchain_type = "@rules_vite//vite:toolchain_type",
 )
 """.format(user_repository_name = repository_ctx.attr.user_repository_name)

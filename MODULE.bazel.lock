@@ -219,16 +219,10 @@
   "moduleExtensions": {
     "//vite:extensions.bzl%vite": {
       "general": {
-        "bzlTransitiveDigest": "cfSNcNd+pdcLSSgLTpid4Cr3L+XTA+KC7OC2v79kDr0=",
+        "bzlTransitiveDigest": "TYTaVRWJMhOb49VOFGMnfmKHC2NkDSSQeK2RQq7Ts24=",
         "usagesDigest": "dIGgLljH3uUuymnu63D1ju6g1GwziGDwjt2vsEcn4yo=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
-          "vite": {
-            "repoRuleId": "@@//vite:repositories.bzl%vite_repositories",
-            "attributes": {
-              "vite_version": "6.3.5"
-            }
-          },
           "vite_toolchains": {
             "repoRuleId": "@@//vite/private:toolchains_repo.bzl%toolchains_repo",
             "attributes": {
