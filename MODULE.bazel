@@ -8,6 +8,17 @@ bazel_dep(name = "bazel_lib", version = "3.0.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 
+# Translate the pnpm lockfile that ships with rules_vite so the Vite
+# toolchain (and its transitive deps like rollup/esbuild) is available
+# hermetically to consumers.
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "vite",
+    npmrc = "//:.npmrc",
+    pnpm_lock = "//vite/private:pnpm-lock.yaml",
+)
+use_repo(npm, "vite")
+
 vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
 vite.toolchain(
     name = "vite",

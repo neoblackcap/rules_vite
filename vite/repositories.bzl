@@ -4,8 +4,6 @@ These are needed for local dev, and users must install them as well.
 See https://docs.bazel.build/versions/main/skylark/deploying.html#dependencies
 """
 
-load("@aspect_rules_js//npm:repositories.bzl", "npm_import")
-load("@bazel_skylib//lib:versions.bzl", "versions")
 load("//vite/private:toolchains_repo.bzl", "toolchains_repo")
 load("//vite/private:versions.bzl", "TOOL_VERSIONS")
 
@@ -17,22 +15,9 @@ DEFAULT_VITE_REPOSITORY = "vite"
 _DOC = "Fetch external tools needed for vite toolchain"
 _ATTRS = {
     "vite_version": attr.string(mandatory = True),
-    "integrity": attr.string(),
 }
 
 def _vite_repo_impl(repository_ctx):
-    integrity = repository_ctx.attr.integrity
-    if not integrity and repository_ctx.attr.vite_version in TOOL_VERSIONS.keys():
-        integrity = TOOL_VERSIONS[repository_ctx.attr.vite_version]["npm"]
-    if not integrity:
-        fail("""\
-vite version {} is missing an integrity hash
-
-Possible resolutions:
-  - supply the integrity attribute with a valid hash
-  - choose one of these available versions, where integrity hashes are vendored into rules_vite: {}
-""".format(repository_ctx.attr.vite_version, TOOL_VERSIONS.keys()))
-
     repository_ctx.symlink(
         Label("@rules_vite//vite/private:launcher.js"),
         "launcher.js",
@@ -45,7 +30,7 @@ load("@rules_vite//vite:toolchain.bzl", "vite_toolchain")
 
 npm_link_package(
     name = "node_modules/vite",
-    src = "@npm__vite_{version}//:pkg",
+    src = "@vite//node_modules/vite",
 )
 
 js_binary(
@@ -71,38 +56,21 @@ vite_repositories = repository_rule(
     attrs = _ATTRS,
 )
 
-def vite_register_toolchains(name, vite_version, integrity = None, **kwargs):
+def vite_register_toolchains(name, vite_version, **kwargs):
     """Convenience macro for users which does typical setup.
 
     Args:
         name: base name for all created repos, like "vite0_14"
         vite_version: a supported version like "6.3.5"
-        integrity: optional integrity hash for the npm package
         **kwargs: passed to each vite_repositories call
     """
     vite_repositories(
         name = name,
         vite_version = vite_version,
-        integrity = integrity,
         **kwargs
     )
 
     toolchains_repo(
         name = name + "_toolchains",
         user_repository_name = name,
-    )
-
-    if integrity:
-        npm_package_integrity = integrity
-    elif vite_version in TOOL_VERSIONS:
-        npm_package_integrity = TOOL_VERSIONS[vite_version]["npm"]
-    else:
-        fail("No integrity hash found for vite version {}".format(vite_version))
-
-    npm_import(
-        name = "npm__vite_" + vite_version,
-        lifecycle_hooks = [],
-        integrity = npm_package_integrity,
-        package = "vite",
-        version = vite_version,
     )
