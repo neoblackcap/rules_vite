@@ -1,6 +1,6 @@
 const { readFileSync, readdirSync, symlinkSync, mkdirSync, existsSync } = require('fs');
 const { pathToFileURL } = require('url');
-const { join, dirname } = require('path');
+const { join, dirname, resolve } = require('path');
 
 function getFlag(flag, required = true) {
   const argvFlag = process.argv.find((arg) => arg.startsWith(`${flag}=`));
@@ -58,14 +58,26 @@ function findStoreDir(vitePkgPath) {
   return null;
 }
 
-function linkNodeModules(configFilePath) {
-  const vitePkgPath = require.resolve('vite/package.json');
-  const storeDir = findStoreDir(vitePkgPath);
-  if (!storeDir) {
-    console.error('Could not locate the rules_js store directory for vite');
-    process.exit(1);
+// The launcher runs with cwd = $(BINDIR); user store paths passed by the
+// rule are execroot-relative, so resolve them against the execroot
+// derived from BAZEL_BINDIR (same computation as the rules_js launcher).
+function resolveExecroot() {
+  const bindir = process.env.BAZEL_BINDIR;
+  const cwd = process.cwd();
+  if (!bindir) {
+    return cwd;
   }
+  const depth = bindir.split('/').filter((s) => s && s !== '.').length;
+  return depth ? path.resolve(cwd, Array(depth).fill('..').join('/')) : cwd;
+}
 
+function toAbsolute(execrootRelativePath) {
+  return join(resolveExecroot(), execrootRelativePath);
+}
+
+// Link every package found in a store directory into nmDir. Shared by the
+// toolchain store (vite + its transitive deps) and user dependency stores.
+function linkStorePackages(storeDir, nmDir) {
   // Some rules_js store layouts link packages via a shared "s" directory
   // (node_modules/.aspect_rules_js/s/<pkg>@<version>/...). When that
   // directory is absent, the internal links dangle; recreate it as a
@@ -73,13 +85,6 @@ function linkNodeModules(configFilePath) {
   const sharedDir = join(storeDir, 's');
   if (!existsSync(sharedDir)) {
     symlinkSync(storeDir, sharedDir);
-  }
-
-  const projectDir = dirname(configFilePath);
-  const nmDir = join(projectDir, 'node_modules');
-
-  if (!existsSync(nmDir)) {
-    mkdirSync(nmDir, { recursive: true });
   }
 
   for (const entry of readdirSync(storeDir)) {
@@ -96,6 +101,28 @@ function linkNodeModules(configFilePath) {
     // directory created before the link can be placed in it.
     mkdirSync(dirname(link), { recursive: true });
     symlinkSync(pkgDir, link);
+  }
+}
+
+function linkNodeModules(configFilePath, userStores = []) {
+  const vitePkgPath = require.resolve('vite/package.json');
+  const storeDir = findStoreDir(vitePkgPath);
+  if (!storeDir) {
+    console.error('Could not locate the rules_js store directory for vite');
+    process.exit(1);
+  }
+
+  const projectDir = dirname(configFilePath);
+  const nmDir = join(projectDir, 'node_modules');
+
+  if (!existsSync(nmDir)) {
+    mkdirSync(nmDir, { recursive: true });
+  }
+
+  // Toolchain store first, then user dependency stores (execroot-relative).
+  linkStorePackages(storeDir, nmDir);
+  for (const store of userStores) {
+    linkStorePackages(toAbsolute(store), nmDir);
   }
 }
 
@@ -123,7 +150,9 @@ async function runBuild(args) {
   // Populate node_modules BEFORE requiring vite: vite's own modules
   // (rollup, esbuild, ...) resolve their deps at require time, and some
   // rules_js store layouts need the shared "s" directory repaired first.
-  linkNodeModules(args.config);
+  // User dependency stores (from the rule's deps) are linked alongside
+  // the toolchain store so app packages resolve from the project root.
+  linkNodeModules(args.config, args.userStores || []);
 
   const vite = require('vite');
 

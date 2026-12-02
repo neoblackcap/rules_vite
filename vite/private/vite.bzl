@@ -85,6 +85,21 @@ def _bin_relative_path(ctx, file):
     up = "/".join([".." for _ in ctx.bin_dir.path.split("/")])
     return up + "/" + file.path
 
+def _store_dirs_from_sources(sources):
+    """Unique rules_js store directories (".aspect_rules_js" ancestors) of gathered sources.
+
+    User npm dependencies (wrapped as JsInfo deps) live in the pnpm store of the
+    user's npm hub repository; the launcher links these stores into the project's
+    node_modules so vite can resolve app packages like `import 'vue'`.
+    """
+    stores = {}
+    for file in sources.to_list():
+        path = file.path
+        idx = path.find("/.aspect_rules_js/")
+        if idx >= 0:
+            stores[path[:idx] + "/.aspect_rules_js"] = None
+    return sorted(stores.keys())
+
 def _vite_build_impl(ctx):
     vite_toolinfo = ctx.toolchains["@rules_vite//vite:toolchain_type"].viteinfo
 
@@ -124,6 +139,10 @@ def _vite_build_impl(ctx):
 
     if ctx.attr.mode:
         args["mode"] = ctx.attr.mode
+
+    # User npm dependency stores derived from deps: the launcher links them
+    # into the project's node_modules so vite can resolve app packages.
+    args["userStores"] = _store_dirs_from_sources(input_sources)
 
     # Write args file
     args_file = write_args_file(ctx, args)
