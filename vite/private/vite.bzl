@@ -108,8 +108,12 @@ def _vite_build_impl(ctx):
     )
 
     # Build args for the launcher
+    # Vite resolves the entry (index.html) relative to `root`; point it at
+    # the project directory in the bin dir where sources were copied.
+    config_rel = _bin_relative_path(ctx, config_bin[0])
     args = {
-        "config": _bin_relative_path(ctx, config_bin[0]),
+        "config": config_rel,
+        "root": config_rel.rsplit("/", 1)[0],
         "logLevel": ctx.attr.vite_log_level,
         "outDir": ctx.attr.out_dir,
     }
