@@ -135,7 +135,7 @@ function linkNodeModules(configFilePath, userPackages = []) {
 }
 
 async function loadConfig(configFilePath) {
-  const fullConfigFileUrl = pathToFileURL(join(process.cwd(), configFilePath));
+  const fullConfigFileUrl = pathToFileURL(resolve(configFilePath));
   let config;
   try {
     config = await import(fullConfigFileUrl);
@@ -160,17 +160,32 @@ async function runBuild(args) {
   // rules_js store layouts need the shared "s" directory repaired first.
   // User packages (from the rule's deps) are linked alongside the toolchain
   // store so app and config-time packages resolve from the project root.
+  // NOTE: execroot resolution inside linkNodeModules depends on the current
+  // cwd, so this must run before the chdir below.
   linkNodeModules(args.config, args.userPackages || []);
+
+  // Run vite the way it is normally invoked: cwd at the project root (the
+  // config file's directory). Tools like tailwindcss resolve their config
+  // via path.resolve('./tailwind.config.ts') against the cwd, which only
+  // works when the cwd is the project root.
+  const configAbs = resolve(args.config);
+  process.chdir(dirname(configAbs));
 
   const vite = require('vite');
 
-  // Load user config file
-  const config = await loadConfig(args.config);
+  // Load the config file ourselves (absolute path: cwd changed above) and
+  // hand the resolved object to vite. configFile: false is essential:
+  // otherwise resolveConfig would re-read the same file from disk and
+  // merge it with this object, duplicating every plugin instance
+  // (e.g. plugin-vue would run twice per module, the second run parsing
+  // the first run's output as an SFC).
+  const config = await loadConfig(configAbs);
 
   // Options that the rule controls directly (override config)
   const ruleOptions = {
     logLevel: args.logLevel,
-    root: args.root,
+    configFile: false,
+    root: '.',
     build: {
       ...(config.build || {}),
       outDir: args.outDir,
