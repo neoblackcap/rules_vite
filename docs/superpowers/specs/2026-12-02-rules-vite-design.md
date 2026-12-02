@@ -45,7 +45,7 @@ rules_vite/
 - **Toolchain provides Vite via hermetic npm download** — no user-managed `node_modules` required for the tool itself
 - **Vendored pnpm lockfile translated with `npm_translate_lock`** — Vite is a JS package with its own transitive dependency tree (rollup, esbuild, postcss, ...), so a single-package `npm_import` is not enough; the lockfile pins all ~64 packages hermetically
 - **Toolchain lives in the main repository** (`vite/private`) — the translated npm repo's package links (`npm_link_all_packages`) are only usable inside the main repo, so the toolchain targets live there and the registration repo only holds `toolchain()` rules
-- **Undeclared `node_modules` scratch dir** — the launcher creates a `node_modules` next to the user's config file (populated with symlinks into the launcher runfiles) so config files can `import { defineConfig } from 'vite'`; it is an internal resolution aid, not a declared output (only `dist` is)
+- **Undeclared `node_modules` scratch dir** — the launcher creates a `node_modules` next to the user's config file (populated with symlinks into the launcher runfiles) so config files can `import { defineConfig } from 'vite'`; it is an internal resolution aid, not a declared output (only `dist` is). Packages are linked directly from the rules_js store directory (`.aspect_rules_js/<pkg>@<version>/node_modules/<pkg>`), which is layout-independent: some rules_js store layouts link packages via a shared `s/` directory, which the launcher repairs by symlinking `s` to the store dir. Linking happens BEFORE `require('vite')` because vite's own modules resolve their deps at require time
 - **Bzlmod-only** — no legacy WORKSPACE support
 
 ## Core Rule: vite_build
@@ -68,7 +68,7 @@ rules_vite/
 
 1. Collect all input sources from `srcs` + `deps` (via `JsInfo`)
 2. Copy all files to bin dir (so Vite can resolve them in the sandbox)
-3. Write an args JSON file with build options (config path, root, outDir, logLevel, mode)
+3. Write an args JSON file with build options (config path, root — the project dir in the bin dir, `.` when the config lives at the project root, outDir, logLevel, mode)
 4. Run the JS launcher via `js_binary_lib.run_binary_action` with the launcher as executable
 5. Declare a `TreeArtifact` (directory) as output
 6. Return `DefaultInfo` + `JsInfo` with the output directory
@@ -78,7 +78,7 @@ rules_vite/
 The `launcher.js`:
 
 1. Reads the args JSON file (passed via `--vite_args=...`)
-2. Creates a `node_modules` scratch dir next to the config file, populated with symlinks to the toolchain packages (so the config can resolve `import 'vite'`)
+2. Creates a `node_modules` scratch dir next to the config file, populated with symlinks to the toolchain packages (so the config can resolve `import 'vite'`) — done before requiring vite
 3. Reads the user's `vite.config.ts` and loads it via dynamic `import()`
 3. Merges config with rule-provided args (rule args override config)
 4. Calls `vite.build()` with the merged options
