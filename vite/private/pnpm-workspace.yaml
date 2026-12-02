@@ -2,4 +2,4 @@
 # Declares which packages are allowed to run build scripts (lifecycle hooks)
 # during translation by rules_js.
 allowBuilds:
-  - esbuild
+  esbuild: true
