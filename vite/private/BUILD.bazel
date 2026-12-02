@@ -1,12 +1,26 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@aspect_rules_js//npm:defs.bzl", "npm_link_all_packages")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_vite//vite:toolchain.bzl", "vite_toolchain")
 
-exports_files(
-    [
-        "launcher.js",
-        "pnpm-lock.yaml",
-        "pnpm-workspace.yaml",
+# Link all packages from the vendored pnpm lockfile into this package's
+# node_modules directory. This package corresponds to the pnpm root
+# package of the lockfile, which is required by npm_link_all_packages.
+npm_link_all_packages()
+
+# JS launcher that wraps Vite's programmatic build API.
+js_binary(
+    name = "launcher",
+    entry_point = "launcher.js",
+    data = [
+        ":node_modules/vite",
     ],
-    visibility = ["//visibility:public"],
+)
+
+vite_toolchain(
+    name = "vite_toolchain",
+    launcher = ":launcher",
+    target_tool = ":node_modules/vite",
 )
 
 bzl_library(
@@ -27,12 +41,6 @@ bzl_library(
 bzl_library(
     name = "helpers",
     srcs = ["helpers.bzl"],
-    visibility = ["//vite:__subpackages__"],
-)
-
-bzl_library(
-    name = "resolved_toolchain",
-    srcs = ["resolved_toolchain.bzl"],
     visibility = ["//vite:__subpackages__"],
 )
 

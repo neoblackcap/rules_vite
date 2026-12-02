@@ -8,14 +8,10 @@ vite_toolchain = tag_class(attrs = {
         default = DEFAULT_VITE_REPOSITORY,
     ),
     "vite_version": attr.string(doc = "Explicit version of vite."),
-    "integrity": attr.string(
-        doc = "Optional integrity hash for the vite npm package.",
-    ),
 })
 
 def _toolchain_extension(module_ctx):
     registrations = {}
-    integrity_overrides = {}
     for mod in module_ctx.modules:
         for toolchain in mod.tags.toolchain:
             if toolchain.name != DEFAULT_VITE_REPOSITORY and not mod.is_root:
@@ -36,14 +32,8 @@ def _toolchain_extension(module_ctx):
                 ))
             else:
                 registrations[toolchain.name] = toolchain.vite_version
-                if toolchain.integrity:
-                    integrity_overrides[toolchain.vite_version] = toolchain.integrity
-    for name, vite_version in registrations.items():
-        vite_register_toolchains(
-            name = name,
-            vite_version = vite_version,
-            integrity = integrity_overrides.get(vite_version, None),
-        )
+    for name in registrations:
+        vite_register_toolchains(name = name)
 
 vite = module_extension(
     implementation = _toolchain_extension,

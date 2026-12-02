@@ -1,9 +1,10 @@
-"""Create a repository to hold the toolchains
+"""Create a repository to hold the toolchain registrations
 
 Since Vite is a Node.js tool (not a native binary), the toolchain
-is the same across platforms — a js_binary launcher. We still
-generate a toolchain repo for consistency with rules_esbuild and
-to allow future platform-specific toolchains.
+itself lives in the main repository (vite/private) where
+npm_link_all_packages() can link packages from the translated
+pnpm lockfile. This repository only holds the toolchain()
+registration targets.
 """
 
 def _toolchains_repo_impl(repository_ctx):
@@ -15,7 +16,7 @@ def _toolchains_repo_impl(repository_ctx):
 
 alias(
     name = "resolved_toolchain",
-    actual = "@rules_vite//vite:resolved_toolchain",
+    actual = "//vite/private:vite_toolchain",
     visibility = ["//visibility:public"],
 )
 
@@ -24,7 +25,7 @@ toolchain(
     name = "vite_toolchain",
     exec_compatible_with = [],
     target_compatible_with = [],
-    toolchain = "@{user_repository_name}//:vite_toolchain",
+    toolchain = "//vite/private:vite_toolchain",
     toolchain_type = "@rules_vite//vite:toolchain_type",
 )
 """.format(user_repository_name = repository_ctx.attr.user_repository_name)
@@ -33,8 +34,8 @@ toolchain(
 
 toolchains_repo = repository_rule(
     _toolchains_repo_impl,
-    doc = """Creates a repository with toolchain definitions for all known platforms
-     which can be registered or selected.""",
+    doc = """Creates a repository with toolchain definitions which can be
+registered or selected.""",
     attrs = {
         "user_repository_name": attr.string(doc = "what the user chose for the base name"),
     },
