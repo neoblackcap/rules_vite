@@ -69,7 +69,7 @@ vite_toolchain = rule(
         "target_tool": attr.label(
             doc = "A hermetically downloaded npm package target for vite.",
             mandatory = False,
-            allow_single_file = True,
+            allow_files = True,
         ),
         "target_tool_path": attr.string(
             doc = "Path to an existing executable for the target platform.",
