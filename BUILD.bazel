@@ -1,0 +1,2 @@
+# Root BUILD file for rules_vite
+# Required by aspect_rules_js npm_translate_lock when this repo is the root module.

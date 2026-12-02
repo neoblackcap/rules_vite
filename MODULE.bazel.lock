@@ -219,7 +219,7 @@
   "moduleExtensions": {
     "//vite:extensions.bzl%vite": {
       "general": {
-        "bzlTransitiveDigest": "Uv4Pl9O2A5h1HOUttE/RDGOaz2WDUbRCXdQKQXDzDrg=",
+        "bzlTransitiveDigest": "cfSNcNd+pdcLSSgLTpid4Cr3L+XTA+KC7OC2v79kDr0=",
         "usagesDigest": "dIGgLljH3uUuymnu63D1ju6g1GwziGDwjt2vsEcn4yo=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
