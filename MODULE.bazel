@@ -3,7 +3,7 @@ module(
     version = "0.1.0",
 )
 
-bazel_dep(name = "aspect_rules_js", version = "3.4.0")
+bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
@@ -11,7 +11,7 @@ bazel_dep(name = "platforms", version = "1.0.0")
 # Translate the pnpm lockfile that ships with rules_vite so the Vite
 # toolchain (and its transitive deps like rollup/esbuild) is available
 # hermetically to consumers.
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "vite_npm",
     npmrc = "//:.npmrc",
