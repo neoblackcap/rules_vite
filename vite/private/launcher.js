@@ -104,7 +104,7 @@ function linkStorePackages(storeDir, nmDir) {
   }
 }
 
-function linkNodeModules(configFilePath, userStores = []) {
+function linkNodeModules(configFilePath, userPackages = []) {
   const vitePkgPath = require.resolve('vite/package.json');
   const storeDir = findStoreDir(vitePkgPath);
   if (!storeDir) {
@@ -119,10 +119,18 @@ function linkNodeModules(configFilePath, userStores = []) {
     mkdirSync(nmDir, { recursive: true });
   }
 
-  // Toolchain store first, then user dependency stores (execroot-relative).
+  // Toolchain store first (vite + its transitive deps), then user packages
+  // (execroot-relative dirs resolved against the execroot).
   linkStorePackages(storeDir, nmDir);
-  for (const store of userStores) {
-    linkStorePackages(toAbsolute(store), nmDir);
+  for (const pkg of userPackages) {
+    const link = join(nmDir, pkg.name);
+    if (existsSync(link)) {
+      continue;
+    }
+    // Scoped packages (e.g. @vitejs/plugin-vue) need their scope
+    // directory created before the link can be placed in it.
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(toAbsolute(pkg.dir), link);
   }
 }
 
@@ -150,9 +158,9 @@ async function runBuild(args) {
   // Populate node_modules BEFORE requiring vite: vite's own modules
   // (rollup, esbuild, ...) resolve their deps at require time, and some
   // rules_js store layouts need the shared "s" directory repaired first.
-  // User dependency stores (from the rule's deps) are linked alongside
-  // the toolchain store so app packages resolve from the project root.
-  linkNodeModules(args.config, args.userStores || []);
+  // User packages (from the rule's deps) are linked alongside the toolchain
+  // store so app and config-time packages resolve from the project root.
+  linkNodeModules(args.config, args.userPackages || []);
 
   const vite = require('vite');
 

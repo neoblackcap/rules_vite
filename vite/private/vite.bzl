@@ -85,20 +85,35 @@ def _bin_relative_path(ctx, file):
     up = "/".join([".." for _ in ctx.bin_dir.path.split("/")])
     return up + "/" + file.path
 
-def _store_dirs_from_sources(sources):
-    """Unique rules_js store directories (".aspect_rules_js" ancestors) of gathered sources.
+def _user_packages_from_sources(sources):
+    """User npm packages derived from gathered sources: {name, dir} pairs.
 
-    User npm dependencies (wrapped as JsInfo deps) live in the pnpm store of the
-    user's npm hub repository; the launcher links these stores into the project's
-    node_modules so vite can resolve app packages like `import 'vue'`.
+    Sources come from JsInfo deps (wrapped linked npm packages); each file's
+    path reveals its package directory (".../node_modules/<pkg>/..."). The
+    launcher links these package directories into the project's node_modules
+    so vite can resolve app and config-time packages like `import 'vue'` or
+    `import vue from '@vitejs/plugin-vue'`. Linking the package directory
+    directly (rather than deriving store directories) is layout-independent:
+    it works whether the path points into the pnpm store or a links repo.
     """
-    stores = {}
+    packages = {}
+    nmSegment = "/node_modules/"
     for file in sources.to_list():
         path = file.path
-        idx = path.find("/.aspect_rules_js/")
-        if idx >= 0:
-            stores[path[:idx] + "/.aspect_rules_js"] = None
-    return sorted(stores.keys())
+        idx = path.rfind(nmSegment)
+        if idx < 0:
+            continue
+        pkgDir = path[:idx + len(nmSegment)]
+        rest = path[idx + len(nmSegment):]
+        segments = rest.split("/")
+        if segments[0].startswith("@"):
+            if len(segments) < 2:
+                continue
+            name = "/".join(segments[:2])
+        else:
+            name = segments[0]
+        packages[name] = pkgDir
+    return [{"name": name, "dir": pkgDir} for name, pkgDir in sorted(packages.items())]
 
 def _vite_build_impl(ctx):
     vite_toolinfo = ctx.toolchains["@rules_vite//vite:toolchain_type"].viteinfo
@@ -140,9 +155,9 @@ def _vite_build_impl(ctx):
     if ctx.attr.mode:
         args["mode"] = ctx.attr.mode
 
-    # User npm dependency stores derived from deps: the launcher links them
-    # into the project's node_modules so vite can resolve app packages.
-    args["userStores"] = _store_dirs_from_sources(input_sources)
+    # User npm packages derived from deps: the launcher links them into the
+    # project's node_modules so vite can resolve app + config-time packages.
+    args["userPackages"] = _user_packages_from_sources(input_sources)
 
     # Write args file
     args_file = write_args_file(ctx, args)
