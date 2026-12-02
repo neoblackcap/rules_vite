@@ -1,0 +1,5 @@
+# pnpm workspace config for the vendored lockfile used by rules_vite.
+# Declares which packages are allowed to run build scripts (lifecycle hooks)
+# during translation by rules_js.
+allowBuilds:
+  - esbuild

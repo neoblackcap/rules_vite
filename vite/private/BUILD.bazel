@@ -4,6 +4,7 @@ exports_files(
     [
         "launcher.js",
         "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
     ],
     visibility = ["//visibility:public"],
 )
