@@ -13,17 +13,21 @@ rules_vite/
 ├── vite/
 │   ├── defs.bzl              # Public API: vite_build macro
 │   ├── extensions.bzl        # Bzlmod module extension
-│   ├── repositories.bzl      # Repository rules: fetch Vite npm package
+│   ├── repositories.bzl      # Toolchain registration helpers
 │   ├── toolchain.bzl         # Toolchain rule: ViteInfo provider
 │   ├── BUILD.bazel           # toolchain_type, bzl_library exports
 │   └── private/
 │       ├── vite.bzl          # Core vite_build rule implementation
 │       ├── helpers.bzl       # Utility functions
-│       ├── toolchains_repo.bzl  # Cross-platform toolchain registration
+│       ├── toolchains_repo.bzl  # Toolchain registration targets
 │       ├── versions.bzl      # Vite versions + integrity hashes
 │       ├── launcher.js       # JS launcher wrapping vite build API
-│       └── BUILD.bazel       # Private BUILD file
+│       ├── pnpm-lock.yaml    # Vendored lockfile (Vite + transitive deps)
+│       ├── pnpm-workspace.yaml  # allowBuilds for lifecycle hooks
+│       └── BUILD.bazel       # Toolchain BUILD file (npm_link_all_packages)
 ├── MODULE.bazel
+├── .npmrc
+├── BUILD.bazel               # Root BUILD file (required by npm_translate_lock)
 ├── README.md
 ├── LICENSE
 └── examples/
@@ -39,6 +43,9 @@ rules_vite/
 - **Vite is a Node.js tool** (not a native binary like esbuild), so the launcher is a `js_binary` from `aspect_rules_js`, not a native executable
 - **Dependencies flow through `JsInfo`** from `aspect_rules_js`, giving proper transitive dependency tracking
 - **Toolchain provides Vite via hermetic npm download** — no user-managed `node_modules` required for the tool itself
+- **Vendored pnpm lockfile translated with `npm_translate_lock`** — Vite is a JS package with its own transitive dependency tree (rollup, esbuild, postcss, ...), so a single-package `npm_import` is not enough; the lockfile pins all ~64 packages hermetically
+- **Toolchain lives in the main repository** (`vite/private`) — the translated npm repo's package links (`npm_link_all_packages`) are only usable inside the main repo, so the toolchain targets live there and the registration repo only holds `toolchain()` rules
+- **Undeclared `node_modules` scratch dir** — the launcher creates a `node_modules` next to the user's config file (populated with symlinks into the launcher runfiles) so config files can `import { defineConfig } from 'vite'`; it is an internal resolution aid, not a declared output (only `dist` is)
 - **Bzlmod-only** — no legacy WORKSPACE support
 
 ## Core Rule: vite_build
@@ -61,8 +68,8 @@ rules_vite/
 
 1. Collect all input sources from `srcs` + `deps` (via `JsInfo`)
 2. Copy all files to bin dir (so Vite can resolve them in the sandbox)
-3. Write an args JSON file with build options
-4. Run the JS launcher via `ctx.actions.run` with `js_binary` as executable
+3. Write an args JSON file with build options (config path, root, outDir, logLevel, mode)
+4. Run the JS launcher via `js_binary_lib.run_binary_action` with the launcher as executable
 5. Declare a `TreeArtifact` (directory) as output
 6. Return `DefaultInfo` + `JsInfo` with the output directory
 
@@ -71,10 +78,11 @@ rules_vite/
 The `launcher.js`:
 
 1. Reads the args JSON file (passed via `--vite_args=...`)
-2. Reads the user's `vite.config.ts` and loads it via dynamic `import()`
+2. Creates a `node_modules` scratch dir next to the config file, populated with symlinks to the toolchain packages (so the config can resolve `import 'vite'`)
+3. Reads the user's `vite.config.ts` and loads it via dynamic `import()`
 3. Merges config with rule-provided args (rule args override config)
 4. Calls `vite.build()` with the merged options
-5. Writes the build result
+5. Writes the build result into the declared `dist` directory
 
 ## Toolchain System
 
@@ -97,10 +105,12 @@ ViteInfo = provider(
 
 ### Repository setup (repositories.bzl)
 
-1. `vite_repositories()` macro downloads the Vite npm package via `npm_import` from `aspect_rules_js`
-2. Creates a `js_binary` target (`:launcher`) that depends on the Vite package + launcher.js
-3. Creates an `vite_toolchain` target pointing to that launcher
-4. `toolchains_repo.bzl` generates cross-platform `toolchain()` rules for registration
+1. `MODULE.bazel` translates the vendored `vite/private/pnpm-lock.yaml` via `npm_translate_lock` (repo `@vite_npm`), which fetches Vite and all transitive deps hermetically
+2. `vite/private/BUILD.bazel` calls `npm_link_all_packages()` (loaded from `@vite_npm//:defs.bzl`) to link packages into `vite/private/node_modules`
+3. A `js_binary` target (`:launcher`) depends on the Vite package + launcher.js
+4. A `vite_toolchain` target points to that launcher
+5. `toolchains_repo.bzl` generates a repo holding `toolchain()` rules pointing at `@rules_vite//vite/private:vite_toolchain`
+6. `pnpm-workspace.yaml` declares `allowBuilds` (esbuild) so rules_js can generate lifecycle hooks
 
 **Key difference from esbuild:** Since Vite is a Node.js tool, there's no native binary download per platform. The toolchain is a `js_binary` that works on any platform with Node.js installed.
 
@@ -115,9 +125,18 @@ module(
     compatibility_level = 1,
 )
 
-bazel_dep(name = "rules_js", version = "3.4.0")
+bazel_dep(name = "aspect_rules_js", version = "3.4.0")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "vite_npm",
+    npmrc = "//:.npmrc",
+    pnpm_lock = "//vite/private:pnpm-lock.yaml",
+)
+use_repo(npm, "vite_npm")
 
 vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
 vite.toolchain(
@@ -169,7 +188,8 @@ The rule returns a directory artifact. Users access it via `DefaultInfo.files` o
 
 ## Dependencies
 
-- `aspect_rules_js` — for `js_binary`, `JsInfo`, `npm_import`
+- `aspect_rules_js` — for `js_binary`, `JsInfo`, `npm_translate_lock`
+- `bazel_lib` — for `copy_to_bin` sandbox support
 - `bazel_skylib` — for utility libraries
 - `platforms` — for platform constraints in toolchain registration
 

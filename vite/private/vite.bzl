@@ -111,9 +111,13 @@ def _vite_build_impl(ctx):
     # Vite resolves the entry (index.html) relative to `root`; point it at
     # the project directory in the bin dir where sources were copied.
     config_rel = _bin_relative_path(ctx, config_bin[0])
+    # Vite resolves the entry (index.html) relative to `root`; point it at
+    # the project directory in the bin dir where sources were copied.
+    # Configs living at the project root have no directory component.
+    config_dir = config_rel.rsplit("/", 1)[0] if "/" in config_rel else "."
     args = {
         "config": config_rel,
-        "root": config_rel.rsplit("/", 1)[0],
+        "root": config_dir,
         "logLevel": ctx.attr.vite_log_level,
         "outDir": ctx.attr.out_dir,
     }

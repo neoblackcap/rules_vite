@@ -29,12 +29,51 @@ function getViteArgs(paramsFilePath) {
 // `import { defineConfig } from 'vite'`.
 //
 // This is an internal resolution aid, not a declared output: only the
-// dist directory is an output of the build. The symlinks point into
-// the launcher's runfiles tree, which is present for the duration of
-// the action (in the sandbox) and resolves correctly there.
+// dist directory is an output of the build. Packages are linked
+// directly from the rules_js store directory
+// (.aspect_rules_js/<pkg>@<version>/node_modules/<pkg>), which is
+// layout-independent (works for both flat and shared store layouts).
+function packageNameFromStoreDir(entry) {
+  if (entry.startsWith('@')) {
+    // Scoped store dirs look like @scope+name@version
+    const rest = entry.slice(1);
+    const at = rest.indexOf('@');
+    return '@' + rest.slice(0, at).replace('+', '/');
+  }
+  return entry.split('@')[0];
+}
+
+function findStoreDir(vitePkgPath) {
+  // Walk up from the vite package root until we hit the .aspect_rules_js
+  // store directory. Works regardless of whether require.resolve
+  // returned the symlink path or the realpath.
+  let dir = dirname(vitePkgPath);
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, '.aspect_rules_js');
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+    dir = dirname(dir);
+  }
+  return null;
+}
+
 function linkNodeModules(configFilePath) {
   const vitePkgPath = require.resolve('vite/package.json');
-  const toolNodeModules = dirname(dirname(vitePkgPath));
+  const storeDir = findStoreDir(vitePkgPath);
+  if (!storeDir) {
+    console.error('Could not locate the rules_js store directory for vite');
+    process.exit(1);
+  }
+
+  // Some rules_js store layouts link packages via a shared "s" directory
+  // (node_modules/.aspect_rules_js/s/<pkg>@<version>/...). When that
+  // directory is absent, the internal links dangle; recreate it as a
+  // symlink to the store directory itself so every such link resolves.
+  const sharedDir = join(storeDir, 's');
+  if (!existsSync(sharedDir)) {
+    symlinkSync(storeDir, sharedDir);
+  }
 
   const projectDir = dirname(configFilePath);
   const nmDir = join(projectDir, 'node_modules');
@@ -43,22 +82,20 @@ function linkNodeModules(configFilePath) {
     mkdirSync(nmDir, { recursive: true });
   }
 
-  for (const entry of readdirSync(toolNodeModules)) {
-    const target = join(toolNodeModules, entry);
-    const link = join(nmDir, entry);
+  for (const entry of readdirSync(storeDir)) {
+    const pkgName = packageNameFromStoreDir(entry);
+    const pkgDir = join(storeDir, entry, 'node_modules', pkgName);
+    if (!existsSync(pkgDir)) {
+      continue;
+    }
+    const link = join(nmDir, pkgName);
     if (existsSync(link)) {
       continue;
     }
-
-    const stat = lstatSync(target);
-    if (stat.isSymbolicLink()) {
-      // Re-create pnpm-style links with a target relative to the new
-      // location so they resolve inside the sandbox.
-      const resolved = resolve(dirname(target), readlinkSync(target));
-      symlinkSync(relative(dirname(link), resolved), link);
-    } else {
-      symlinkSync(target, link);
-    }
+    // Scoped packages (e.g. @esbuild/linux-x64) need their scope
+    // directory created before the link can be placed in it.
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(pkgDir, link);
   }
 }
 
@@ -83,10 +120,12 @@ async function loadConfig(configFilePath) {
 }
 
 async function runBuild(args) {
-  const vite = require('vite');
-
-  // Make toolchain packages resolvable from the user's config file
+  // Populate node_modules BEFORE requiring vite: vite's own modules
+  // (rollup, esbuild, ...) resolve their deps at require time, and some
+  // rules_js store layouts need the shared "s" directory repaired first.
   linkNodeModules(args.config);
+
+  const vite = require('vite');
 
   // Load user config file
   const config = await loadConfig(args.config);
