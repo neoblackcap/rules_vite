@@ -1,0 +1,10 @@
+load("@rules_vite//vite:defs.bzl", "vite_build")
+
+vite_build(
+    name = "app",
+    srcs = [
+        "index.html",
+        "src/main.ts",
+    ],
+    config = "vite.config.ts",
+)
