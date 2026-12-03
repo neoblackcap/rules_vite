@@ -21,16 +21,15 @@ jobs:
           generate_release_notes: true
 
   publish:
-    runs-on: ubuntu-latest
+    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@main
     needs: release
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: bazel-contrib/setup-bazel@main
-        with:
-          bazelisk-cache: true
-
-      - name: Publish to BCR
-        run: bazel registry publish --registry=https://bcr.cloud
+    with:
+      tag_name: ${{ github.ref_name }}
+      registry_fork: ${{ secrets.BCR_REGISTRY_FORK }}
+      attest: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    secrets:
+      publish_token: ${{ secrets.BCR_PUBLISH_TOKEN }}
