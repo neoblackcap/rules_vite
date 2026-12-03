@@ -25,7 +25,7 @@ jobs:
     needs: release
     with:
       tag_name: ${{ github.ref_name }}
-      registry_fork: ${{ secrets.BCR_REGISTRY_FORK }}
+      registry_fork: ${{ vars.BCR_REGISTRY_FORK }}
       attest: false
     permissions:
       contents: write
