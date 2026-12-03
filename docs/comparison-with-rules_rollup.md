@@ -103,7 +103,31 @@
 | **入口** | JS 文件 | config 文件 |
 | **配置** | CLI 参数 | 程序化合并 |
 | **node_modules** | 依赖 rules_js 标准机制 | launcher 自建链接 |
+| **公开 API** | macro（`rollup`） | macro（`vite_build`） |
 | **Per-target js_binary** | 是 | 是 |
 | **复杂度** | 低（~200 行 bzl） | 高（~300 行 bzl + 150 行 JS launcher） |
 
 rules_vite 的设计复杂度主要来自 Vite 本身的架构特点：配置驱动、需要 cwd 上下文、config 加载阶段就需要模块解析——这些都要求一个中间 launcher 层来桥接 Bazel 的沙盒执行模型和 Vite 的运行时假设。rules_rollup 则因为 Rollup 的 CLI-first 设计，可以走一条更简洁的路径。
+
+---
+
+## 附录：Macro vs Rule 架构
+
+两个项目的公开 API 都是 **macro**，而非 rule。Macro 在分析时展开，创建辅助 target，然后委托给内部 rule 执行实际构建逻辑。
+
+**rules_rollup** 的 `rollup` macro：
+```python
+def rollup(name, node_modules, ...):
+    directory_path(...)        # 辅助 target：定位 rollup 二进制路径
+    js_binary(...)             # per-target：生成 rollup 可执行文件
+    _rollup(...)               # 内部 rule：执行 rollup 构建
+```
+
+**rules_vite** 的 `vite_build` macro：
+```python
+def vite_build(name, deps, ...):
+    js_binary(...)             # per-target：包装 launcher.js + Vite
+    _vite_build(...)           # 内部 rule：执行 vite 构建
+```
+
+两者模式一致：macro 创建 per-target `js_binary`，然后委托给内部 rule。`rules_rollup` 的 macro 额外创建 `directory_path` target 来定位 rollup 二进制路径；`rules_vite` 的 macro 直接从 deps 中按 label name 匹配 Vite 包。
