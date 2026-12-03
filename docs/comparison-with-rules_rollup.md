@@ -10,7 +10,7 @@
 |------|-------------|------------|
 | **工具链规则** | 无。Rollup 二进制由用户在 `node_modules` 中提供 | 无。Vite 由用户在 `deps` 中提供 |
 | **工具来源** | 依赖用户的 `node_modules`（用户需自行安装 rollup） | 依赖用户的 `node_modules`（用户需自行安装 vite） |
-| **工具获取方式** | 规则通过 `directory_path` + `js_binary` 从 node_modules 中找到 rollup 并生成可执行文件 | 宏从 `deps` 中找到 Vite（按 label name 匹配），创建 per-target `js_binary` 包装 launcher + Vite |
+| **工具获取方式** | 规则通过 `directory_path` + `js_binary` 从 node_modules 中找到 rollup 并生成可执行文件 | 宏接受 `node_modules` label，创建 per-target `js_binary` 包装 launcher + node_modules |
 
 **核心差异**：两者都依赖用户的 node_modules，但 rules_rollup 通过 `directory_path` 查找二进制路径，rules_vite 通过 label name 匹配 Vite 包并将其作为 `js_binary` 的 data。
 
@@ -44,8 +44,8 @@
 
 | 维度 | rules_rollup | rules_vite |
 |------|-------------|------------|
-| **来源** | 用户提供 `node_modules` label，规则通过 `directory_path` + `js_binary` 拼接路径 | 宏从 deps 中提取 Vite，创建 per-target `js_binary`；launcher 在运行时动态创建 node_modules 符号链接 |
-| **用户依赖** | 用户在 `deps` 中提供 JsInfo，rollup 直接从 bin 目录解析 | 规则从 JsInfo 源文件路径推导包目录（`_user_packages_from_sources`），launcher 将其链接到项目 node_modules |
+| **来源** | 用户提供 `node_modules` label，规则通过 `directory_path` + `js_binary` 拼接路径 | 宏接受 `node_modules` label，创建 per-target `js_binary`；launcher 在运行时动态创建 node_modules 符号链接 |
+| **用户依赖** | 用户在 `deps` 中提供 JsInfo，rollup 直接从 bin 目录解析 | 规则从 `node_modules` label 收集所有文件，launcher 从 store 目录链接所有包到项目 node_modules |
 | **布局无关性** | 依赖 rules_js 的 node_modules 链接机制 | 显式处理 pnpm store 的 flat/shared 两种布局（`s` 目录修复） |
 
 **核心差异**：rules_rollup 依赖 rules_js 的标准链接机制；rules_vite 在 launcher 中自建 node_modules 链接逻辑，因为 Vite 需要在其 config 加载阶段就能解析模块（而 rollup 不需要）。

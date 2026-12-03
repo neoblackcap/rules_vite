@@ -1,6 +1,6 @@
-const { readFileSync, readdirSync, symlinkSync, mkdirSync, existsSync, lstatSync } = require('fs');
+const { readFileSync, readdirSync, symlinkSync, mkdirSync, lstatSync } = require('fs');
 const { pathToFileURL } = require('url');
-const { join, dirname, resolve, basename } = require('path');
+const { join, dirname, resolve } = require('path');
 
 function getFlag(flag, required = true) {
   const argvFlag = process.argv.find((arg) => arg.startsWith(`${flag}=`));
@@ -37,15 +37,6 @@ function toAbsolute(execrootRelativePath) {
   return join(resolveExecroot(), execrootRelativePath);
 }
 
-function packageNameFromStoreDir(entry) {
-  if (entry.startsWith('@')) {
-    const rest = entry.slice(1);
-    const at = rest.indexOf('@');
-    return '@' + rest.slice(0, at).replace('+', '/');
-  }
-  return entry.split('@')[0];
-}
-
 function pathExists(p) {
   try {
     lstatSync(p);
@@ -53,6 +44,15 @@ function pathExists(p) {
   } catch (e) {
     return false;
   }
+}
+
+function packageNameFromStoreDir(entry) {
+  if (entry.startsWith('@')) {
+    const rest = entry.slice(1);
+    const at = rest.indexOf('@');
+    return '@' + rest.slice(0, at).replace('+', '/');
+  }
+  return entry.split('@')[0];
 }
 
 function linkStorePackages(storeDir, nmDir) {
@@ -70,7 +70,7 @@ function linkStorePackages(storeDir, nmDir) {
   for (const entry of readdirSync(storeDir)) {
     const pkgName = packageNameFromStoreDir(entry);
     const pkgDir = join(storeDir, entry, 'node_modules', pkgName);
-    if (!existsSync(pkgDir)) {
+    if (!pathExists(pkgDir)) {
       continue;
     }
     const link = join(nmDir, pkgName);
@@ -82,7 +82,7 @@ function linkStorePackages(storeDir, nmDir) {
   }
 }
 
-function linkNodeModules(configFilePath, storeDir, userPackages = []) {
+function linkNodeModules(configFilePath, storeDir) {
   const projectDir = dirname(configFilePath);
   const nmDir = join(projectDir, 'node_modules');
 
@@ -90,18 +90,8 @@ function linkNodeModules(configFilePath, storeDir, userPackages = []) {
     mkdirSync(nmDir, { recursive: true });
   }
 
-  // Toolchain store first (vite + its transitive deps), then user packages
-  // storeDir is bin-relative (relative to cwd = bin dir)
-  // userPackages dirs are execroot-relative (include bazel-out/...)
+  // Link all packages from the store directory into the project's node_modules
   linkStorePackages(storeDir, nmDir);
-  for (const pkg of userPackages) {
-    const link = join(nmDir, pkg.name);
-    if (pathExists(link)) {
-      continue;
-    }
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(toAbsolute(pkg.dir), link);
-  }
 }
 
 async function loadConfig(configFilePath) {
@@ -127,7 +117,7 @@ async function loadConfig(configFilePath) {
 async function runBuild(args) {
   // Populate node_modules BEFORE requiring vite: vite's own modules
   // (rollup, esbuild, ...) resolve their deps at require time.
-  linkNodeModules(args.config, args.storeDir, args.userPackages || []);
+  linkNodeModules(args.config, args.storeDir);
 
   // Run vite the way it is normally invoked: cwd at the project root (the
   // config file's directory).

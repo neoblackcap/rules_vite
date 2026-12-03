@@ -49,23 +49,22 @@ npm.npm_translate_lock(
 ## Usage
 
 ```python
+load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_vite//vite:defs.bzl", "vite_build")
+
+npm_link_all_packages()
 
 vite_build(
     name = "app",
     srcs = glob(["src/**"]),
     config = "vite.config.ts",
-    deps = [
-        ":node_modules/vite",
-        ":node_modules/react",
-        ":node_modules/react-dom",
-    ],
+    node_modules = ":node_modules",
 )
 ```
 
-Vite must be included in `deps` as `:node_modules/vite` (or any target
-whose name ends in `vite`). The rule extracts Vite from deps and creates a
-per-target launcher that wraps Vite's programmatic build API.
+Vite and all its dependencies are provided via a single `node_modules` label
+(e.g. `:node_modules` from `npm_link_all_packages()`). No need to list
+individual packages in `deps` — `package.json` is the single source of truth.
 
 ### Attributes
 
@@ -73,8 +72,8 @@ per-target launcher that wraps Vite's programmatic build API.
 |---|---|---|---|
 | `name` | string | yes | Rule name |
 | `srcs` | label_list | no | Source files (TS/JS/HTML/CSS) to build |
-| `deps` | label_list | no | Transitive JS deps (must provide `JsInfo`). Must include `:node_modules/vite` |
 | `config` | label | yes | Path to `vite.config.ts` (or `.js`/`.mjs`) |
+| `node_modules` | label | yes | Linked node_modules target (e.g. `:node_modules`) |
 | `args` | string_list | no | Extra CLI arguments passed to vite build |
 | `data` | label_list | no | Runtime data files |
 | `out_dir` | string | no | Output directory name (default: `"dist"`) |

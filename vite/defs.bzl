@@ -3,27 +3,11 @@
 load("@rules_js//js:defs.bzl", "js_binary")
 load("//vite/private:vite.bzl", _vite_build = "vite_build")
 
-def _label_name(label_str):
-    """Extract the target name from a label string.
-
-    Examples:
-        "@npm//vite" -> "vite"
-        ":node_modules/vite" -> "vite"
-        "//package:vite" -> "vite"
-    """
-    if "//" in label_str:
-        label_str = label_str.split("//", 1)[1]
-    if ":" in label_str:
-        label_str = label_str.split(":")[-1]
-    if "/" in label_str:
-        label_str = label_str.rsplit("/", 1)[-1]
-    return label_str
-
 def vite_build(
         name,
         srcs = [],
         config = None,
-        deps = [],
+        node_modules = None,
         args = [],
         data = [],
         out_dir = "dist",
@@ -33,9 +17,10 @@ def vite_build(
         **kwargs):
     """Runs the vite bundler under Bazel.
 
-    Vite must be provided as a dependency (e.g. `:node_modules/vite`). The rule
-    extracts Vite from deps and creates a per-target js_binary that wraps
-    Vite's programmatic build API.
+    Vite and all its dependencies are provided via a single `node_modules`
+    label (e.g. `:node_modules` from `npm_link_all_packages()`). The rule
+    extracts Vite from node_modules and links all packages into the
+    project's node_modules at runtime.
 
     For further information about vite, see https://vitejs.dev/
 
@@ -46,9 +31,9 @@ def vite_build(
 
         config: Path to `vite.config.ts` (or `.js`/`.mjs`).
 
-        deps: Transitive JS deps (must provide `JsInfo`). Vite itself must
-            be included here (e.g. `:node_modules/vite`). Other deps should be
-            application dependencies (e.g. `:node_modules/react`).
+        node_modules: Label pointing to the linked node_modules target
+            (e.g. `:node_modules` from `npm_link_all_packages()`). Vite
+            and all its dependencies are resolved from here.
 
         args: Extra CLI arguments passed to vite build.
 
@@ -64,34 +49,25 @@ def vite_build(
 
         **kwargs: Other common arguments such as `tags` and `visibility`.
     """
-    # Find Vite from deps (by target name)
-    vite_dep = None
-    user_deps = []
-    for dep in deps:
-        if _label_name(dep) == "vite":
-            vite_dep = dep
-        else:
-            user_deps.append(dep)
+    if not node_modules:
+        fail("node_modules is required, e.g. node_modules = ':node_modules'")
 
-    if not vite_dep:
-        fail("Vite must be included in deps, e.g. deps = [':node_modules/vite']")
-
-    # Create per-target js_binary that wraps the launcher with Vite from deps.
-    # copy_data_to_bin = False allows the entry_point to be in a different package.
+    # Create per-target js_binary that wraps the launcher with node_modules.
+    # copy_data_to_bin = False allows the entry_point to be in a different
+    # package and avoids copying the entire node_modules to bin.
     js_binary(
         name = "_{}_launcher".format(name),
         entry_point = "@rules_vite//vite/private:launcher.js",
-        data = [vite_dep],
+        data = [node_modules],
         copy_data_to_bin = False,
     )
 
     _vite_build(
         name = name,
         launcher = "_{}_launcher".format(name),
-        vite_pkg = vite_dep,
+        node_modules = node_modules,
         srcs = srcs,
         config = config,
-        deps = user_deps,
         args = args,
         data = data,
         out_dir = out_dir,

@@ -10,7 +10,5 @@ vite_build(
         "src/main.ts",
     ],
     config = "vite.config.ts",
-    deps = [
-        ":node_modules/vite",
-    ],
+    node_modules = ":node_modules",
 )

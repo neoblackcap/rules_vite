@@ -61,11 +61,9 @@ rules_vite/
 |---|---|---|---|
 | `name` | string | yes | Rule name, also used for output directory name |
 | `srcs` | label_list | no | Source files (TS/JS/HTML/CSS) to build |
-| `deps` | label_list | no | Application deps (JsInfo). Vite is passed via `vite_pkg` |
 | `config` | label | yes | Path to `vite.config.ts` (or `.js`/`.mjs`) |
-| `vite_pkg` | label | yes | The Vite npm package (from deps) |
-| `launcher` | label | yes | The launcher.js file |
-| `node` | label | yes | The node executable |
+| `node_modules` | label | yes | Linked node_modules target (e.g. `:node_modules`) |
+| `launcher` | label | yes | Per-target `js_binary` that wraps the launcher |
 | `args` | string_list | no | Extra CLI args passed to vite build |
 | `data` | label_list | no | Runtime data files |
 | `out_dir` | string | no | Output directory name (default: `"dist"`) |
@@ -75,12 +73,12 @@ rules_vite/
 
 ### Implementation flow
 
-1. Macro finds Vite from deps, passes it as `vite_pkg`
-2. Rule collects all input sources from `srcs` + `deps` + `vite_pkg` (via `JsInfo`)
-3. Copies all files to bin dir (so Vite can resolve them in the sandbox)
-4. Finds Vite's package directory from `vite_pkg` files
-5. Writes an args JSON file with build options (config path, root, outDir, logLevel, mode, viteDir, userPackages)
-6. Runs `node launcher.js` via `ctx.actions.run` with all files as inputs
+1. Macro creates per-target `js_binary` wrapping `launcher.js` + `node_modules`
+2. Rule collects all files from `node_modules` as action inputs
+3. Finds Vite's package directory from `node_modules` files, derives store dir
+4. Copies source files to bin dir (so Vite can resolve them in the sandbox)
+5. Writes an args JSON file with build options (config path, root, outDir, logLevel, mode, storeDir)
+6. Runs the JS launcher via `js_binary_lib.run_binary_action` with the per-target `js_binary` as executable
 7. Declares a `TreeArtifact` (directory) as output
 8. Returns `DefaultInfo` + `JsInfo` with the output directory
 
@@ -165,13 +163,12 @@ vite_build(
     name = "app",
     srcs = glob(["src/**"]),
     config = "vite.config.ts",
-    deps = [
-        ":node_modules/vite",
-        ":node_modules/react",
-        ":node_modules/react-dom",
-    ],
+    node_modules = ":node_modules",
 )
 ```
+
+`package.json` is the single source of truth for dependencies. No need to
+list individual packages in `deps`.
 
 ## Dependencies
 
