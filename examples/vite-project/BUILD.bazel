@@ -1,4 +1,4 @@
-load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@example_npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_vite//vite:defs.bzl", "vite_build")
 
 npm_link_all_packages()
