@@ -1,0 +1,21 @@
+name: Publish to BCR
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: bazel-contrib/setup-bazel@main
+        with:
+          bazelisk-cache: true
+
+      - name: Publish to BCR
+        run: bazel registry publish --registry=https://bcr.cloud
