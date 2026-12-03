@@ -3,7 +3,7 @@
 load("@rules_js//js:libs.bzl", "js_binary_lib", "js_lib_constants", "js_lib_helpers")
 load("@rules_js//js:providers.bzl", "JsInfo", "js_info")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_files_to_bin_actions")
-load("//vite/private:helpers.bzl", "LauncherKindInfo", "write_args_file")
+load("//vite/private:helpers.bzl", "write_args_file")
 
 _ATTRS = {
     "args": attr.string_list(
@@ -30,8 +30,18 @@ Follows the same semantics as `js_library` `data` attribute.""",
     ),
     "deps": attr.label_list(
         default = [],
-        doc = "A list of direct dependencies that are required to build the bundle",
+        doc = """A list of direct dependencies that are required to build the bundle.
+
+Application dependencies (e.g. `@npm//react`). Vite itself is passed via
+`vite_pkg`, not here.
+""",
         providers = [JsInfo],
+    ),
+    "launcher": attr.label(
+        doc = "Per-target js_binary that wraps the launcher with Vite.",
+        executable = True,
+        cfg = "exec",
+        mandatory = True,
     ),
     "mode": attr.string(
         doc = """Vite mode flag (`--mode`): sets `import.meta.env.MODE` and loads `vite.config.{mode}.ts`.
@@ -66,6 +76,11 @@ See https://vitejs.dev/config/shared-options#loglevel for more details.
 """,
         values = ["silent", "error", "warn", "info"],
     ),
+    "vite_pkg": attr.label(
+        doc = "The Vite npm package (from deps). Provides JsInfo with Vite's files.",
+        mandatory = True,
+        providers = [JsInfo],
+    ),
     "js_log_level": attr.string(
         default = "error",
         doc = """Set the logging level for js_binary launcher.
@@ -85,17 +100,41 @@ def _bin_relative_path(ctx, file):
     up = "/".join([".." for _ in ctx.bin_dir.path.split("/")])
     return up + "/" + file.path
 
-def _user_packages_from_sources(sources):
-    """User npm packages derived from gathered sources: {name, dir} pairs.
+def _find_vite_dir(ctx):
+    """Find Vite's package directory and store directory (execroot-relative).
 
-    Sources come from JsInfo deps (wrapped linked npm packages); each file's
-    path reveals its package directory (".../node_modules/<pkg>/..."). The
-    launcher links these package directories into the project's node_modules
-    so vite can resolve app and config-time packages like `import 'vue'` or
-    `import vue from '@vitejs/plugin-vue'`. Linking the package directory
-    directly (rather than deriving store directories) is layout-independent:
-    it works whether the path points into the pnpm store or a links repo.
+    Returns (vite_dir, store_dir).
     """
+    vite_files = ctx.attr.vite_pkg.files.to_list()
+    nmSegment = "/node_modules/vite/"
+    vite_dir = None
+    for f in vite_files:
+        idx = f.path.find(nmSegment)
+        if idx >= 0:
+            vite_dir = f.path[:idx + len("/node_modules/vite")]
+            break
+    if not vite_dir:
+        # Fallback: derive from .aspect_rules_js store dir
+        for f in vite_files:
+            path = f.path
+            marker = "/.aspect_rules_js/vite@"
+            idx = path.find(marker)
+            if idx >= 0:
+                storeDir = path[:idx + len(marker)]
+                rest = path[idx + len(marker):]
+                slash = rest.find("/")
+                if slash >= 0:
+                    vite_dir = storeDir + rest[:slash] + "/node_modules/vite"
+                break
+    if not vite_dir:
+        fail("Could not find Vite's package directory. File paths: %s" % [f.path for f in vite_files[:10]])
+
+    # Store directory derived from vite_pkg label's package
+    store_dir = ctx.attr.vite_pkg.label.package + "/node_modules/.aspect_rules_js"
+    return vite_dir, store_dir
+
+def _user_packages_from_sources(sources):
+    """User npm packages derived from gathered sources: {name, dir} pairs."""
     packages = {}
     nmSegment = "/node_modules/"
     for file in sources.to_list():
@@ -116,13 +155,11 @@ def _user_packages_from_sources(sources):
     return [{"name": name, "dir": pkgDir} for name, pkgDir in sorted(packages.items())]
 
 def _vite_build_impl(ctx):
-    vite_toolinfo = ctx.toolchains["@rules_vite//vite:toolchain_type"].viteinfo
-
     # Copy source files to bin dir so Vite can resolve them in the sandbox
     srcs_bin = copy_files_to_bin_actions(ctx, ctx.files.srcs)
     config_bin = copy_files_to_bin_actions(ctx, [ctx.file.config])
 
-    # Collect all input sources
+    # Collect all input sources (user deps + Vite + transitive deps)
     input_sources = depset(
         srcs_bin + config_bin,
         transitive = [
@@ -134,29 +171,36 @@ def _vite_build_impl(ctx):
                 include_transitive_types = False,
                 include_npm_sources = True,
             ),
+            js_lib_helpers.gather_files_from_js_infos(
+                targets = [ctx.attr.vite_pkg],
+                include_sources = True,
+                include_types = False,
+                include_transitive_sources = True,
+                include_transitive_types = False,
+                include_npm_sources = True,
+            ),
         ],
     )
 
+    # Find Vite's package directory and store directory
+    vite_dir, store_dir = _find_vite_dir(ctx)
+
     # Build args for the launcher
-    # Vite resolves the entry (index.html) relative to `root`; point it at
-    # the project directory in the bin dir where sources were copied.
     config_rel = _bin_relative_path(ctx, config_bin[0])
-    # Vite resolves the entry (index.html) relative to `root`; point it at
-    # the project directory in the bin dir where sources were copied.
-    # Configs living at the project root have no directory component.
     config_dir = config_rel.rsplit("/", 1)[0] if "/" in config_rel else "."
     args = {
         "config": config_rel,
         "root": config_dir,
         "logLevel": ctx.attr.vite_log_level,
         "outDir": ctx.attr.out_dir,
+        "viteDir": vite_dir,
+        "storeDir": store_dir,
     }
 
     if ctx.attr.mode:
         args["mode"] = ctx.attr.mode
 
-    # User npm packages derived from deps: the launcher links them into the
-    # project's node_modules so vite can resolve app + config-time packages.
+    # User npm packages derived from deps
     args["userPackages"] = _user_packages_from_sources(input_sources)
 
     # Write args file
@@ -168,14 +212,11 @@ def _vite_build_impl(ctx):
 
     # Prepare environment
     env = {}
-
-    # Set up log level env vars for js_binary launcher
     for log_level_env in js_lib_helpers.envs_for_log_level(ctx.attr.js_log_level):
         env[log_level_env] = "1"
 
     # Get launcher info
-    launcher_files_to_run = vite_toolinfo.launcher.files_to_run
-    launcher_is_js_binary = vite_toolinfo.launcher[LauncherKindInfo].is_js_binary
+    launcher_files_to_run = ctx.attr.launcher.files_to_run
 
     # Build arguments for the launcher
     launcher_args = ctx.actions.args()
@@ -185,35 +226,22 @@ def _vite_build_impl(ctx):
     for arg in ctx.attr.args:
         launcher_args.add(arg)
 
-    # Execution requirements
-    execution_requirements = {}
-    if launcher_is_js_binary:
-        execution_requirements["supports-path-mapping"] = "1"
-
     # Run the vite build
     action_kwargs = dict(
         inputs = input_sources,
         outputs = [out_dir],
         arguments = [launcher_args],
         progress_message = "Vite building %s" % ctx.attr.name,
-        execution_requirements = execution_requirements,
         mnemonic = "vite",
         env = env,
         use_default_shell_env = True,
         executable = launcher_files_to_run,
-        toolchain = "@rules_vite//vite:toolchain_type",
     )
 
-    if launcher_is_js_binary:
-        js_binary_lib.run_binary_action(ctx, **action_kwargs)
-    else:
-        ctx.actions.run(**action_kwargs)
+    js_binary_lib.run_binary_action(ctx, **action_kwargs)
 
     # Return providers
     output_sources = depset([out_dir])
-
-    transitive_sources = output_sources
-    transitive_types = depset()
 
     npm_sources = js_lib_helpers.gather_npm_sources(
         srcs = ctx.attr.srcs,
@@ -240,8 +268,8 @@ def _vite_build_impl(ctx):
             target = ctx.label,
             sources = output_sources,
             types = depset(),
-            transitive_sources = transitive_sources,
-            transitive_types = transitive_types,
+            transitive_sources = output_sources,
+            transitive_types = depset(),
             npm_sources = npm_sources,
             npm_package_store_infos = npm_package_store_infos,
         ),
@@ -250,9 +278,7 @@ def _vite_build_impl(ctx):
 lib = struct(
     attrs = _ATTRS,
     implementation = _vite_build_impl,
-    toolchains = [
-        "@rules_vite//vite:toolchain_type",
-    ] + COPY_FILE_TO_BIN_TOOLCHAINS,
+    toolchains = COPY_FILE_TO_BIN_TOOLCHAINS,
 )
 
 vite_build = rule(

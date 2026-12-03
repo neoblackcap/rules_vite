@@ -1,30 +1,12 @@
-load("@rules_js//js:defs.bzl", "js_binary")
-load("@vite_npm//:defs.bzl", "npm_link_all_packages")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@rules_vite//vite:toolchain.bzl", "vite_toolchain")
 
-# Link all packages from the vendored pnpm lockfile into this package's
-# node_modules directory. This package corresponds to the pnpm root
-# package of the lockfile, which is required by npm_link_all_packages.
-npm_link_all_packages()
-
-# JS launcher that wraps Vite's programmatic build API.
-js_binary(
-    name = "launcher",
-    entry_point = "launcher.js",
-    data = [
-        ":node_modules/vite",
-    ],
-)
-
-vite_toolchain(
-    name = "vite_toolchain",
-    launcher = ":launcher",
-    target_tool = ":node_modules/vite",
+exports_files(
+    ["launcher.js"],
+    visibility = ["//visibility:public"],
 )
 
 bzl_library(
-    name = "vite",
+    name = "vite_rule",
     srcs = ["vite.bzl"],
     visibility = ["//vite:__subpackages__"],
     deps = [
@@ -32,26 +14,11 @@ bzl_library(
         "@rules_js//js:libs",
         "@rules_js//js:providers",
         "@bazel_lib//lib:copy_to_bin",
-        "@bazel_tools//tools/build_defs/repo:cache.bzl",
-        "@bazel_tools//tools/build_defs/repo:http.bzl",
-        "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],
 )
 
 bzl_library(
     name = "helpers",
     srcs = ["helpers.bzl"],
-    visibility = ["//vite:__subpackages__"],
-)
-
-bzl_library(
-    name = "toolchains_repo",
-    srcs = ["toolchains_repo.bzl"],
-    visibility = ["//vite:__subpackages__"],
-)
-
-bzl_library(
-    name = "versions",
-    srcs = ["versions.bzl"],
     visibility = ["//vite:__subpackages__"],
 )

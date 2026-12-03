@@ -25,18 +25,24 @@ module(
 bazel_dep(name = "rules_vite", version = "0.1.0")
 local_path_override(module_name = "rules_vite", path = "$RULES_DIR")
 
-vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
-vite.toolchain(
-    name = "vite",
-    vite_version = "6.3.5",
-)
-use_repo(vite, "vite_toolchains")
+bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
-register_toolchains("@vite_toolchains//:all")
+npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    npmrc = "@rules_vite//:.npmrc",
+    pnpm_lock = "@rules_vite//examples/vite-project:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")
 EOF
 
 cat > "$CONSUMER_DIR/BUILD.bazel" <<'EOF'
+load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_vite//vite:defs.bzl", "vite_build")
+
+npm_link_all_packages()
 
 vite_build(
     name = "app",
@@ -45,6 +51,9 @@ vite_build(
         "src/main.ts",
     ],
     config = "vite.config.ts",
+    deps = [
+        ":node_modules/vite",
+    ],
 )
 EOF
 

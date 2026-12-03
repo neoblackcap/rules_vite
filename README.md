@@ -6,8 +6,8 @@ Wraps `vite build` as a hermetic, cacheable Bazel action. Modeled after
 [aspect-build/rules_esbuild](https://github.com/aspect-build/rules_esbuild),
 adapted for Vite's Node.js-based architecture: the toolchain is a `js_binary`
 launcher that calls Vite's programmatic build API, and Vite (plus its
-transitive dependencies: rollup, esbuild, postcss, ...) is fetched
-hermetically from a vendored pnpm lockfile via `aspect_rules_js`.
+transitive dependencies: rollup, esbuild, postcss, ...) is provided by the
+user's `node_modules` via `aspect_rules_js`.
 
 **Scope:** Build only. No dev server or preview server support.
 
@@ -17,20 +17,34 @@ Add to your `MODULE.bazel`:
 
 ```python
 bazel_dep(name = "rules_vite", version = "0.1.0")
+bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
-vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
-vite.toolchain(
-    name = "vite",
-    vite_version = "6.3.5",
+npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    npmrc = "//:.npmrc",
+    pnpm_lock = "//:pnpm-lock.yaml",
 )
-use_repo(vite, "vite_toolchains")
-
-register_toolchains("@vite_toolchains//:all")
+use_repo(npm, "npm")
 ```
 
-The Vite toolchain is provided hermetically via a vendored pnpm lockfile
-(Vite + all transitive dependencies) — no user setup beyond the above is
-required.
+Vite must be available in your `node_modules`. You can use the pre-vendored
+lockfile from rules_vite (see below) or set up your own.
+
+### Using the pre-vendored Vite lockfile
+
+rules_vite ships a pnpm lockfile for Vite + all transitive deps. Reuse it in
+your `MODULE.bazel`:
+
+```python
+npm.npm_translate_lock(
+    name = "npm",
+    npmrc = "@rules_vite//:.npmrc",
+    pnpm_lock = "@rules_vite//examples/vite-project:pnpm-lock.yaml",
+)
+```
 
 ## Usage
 
@@ -42,11 +56,16 @@ vite_build(
     srcs = glob(["src/**"]),
     config = "vite.config.ts",
     deps = [
-        "@npm//react",
-        "@npm//react-dom",
+        ":node_modules/vite",
+        ":node_modules/react",
+        ":node_modules/react-dom",
     ],
 )
 ```
+
+Vite must be included in `deps` as `:node_modules/vite` (or any target
+whose name ends in `vite`). The rule extracts Vite from deps and creates a
+per-target launcher that wraps Vite's programmatic build API.
 
 ### Attributes
 
@@ -54,7 +73,7 @@ vite_build(
 |---|---|---|---|
 | `name` | string | yes | Rule name |
 | `srcs` | label_list | no | Source files (TS/JS/HTML/CSS) to build |
-| `deps` | label_list | no | Transitive JS deps (must provide `JsInfo`) |
+| `deps` | label_list | no | Transitive JS deps (must provide `JsInfo`). Must include `:node_modules/vite` |
 | `config` | label | yes | Path to `vite.config.ts` (or `.js`/`.mjs`) |
 | `args` | string_list | no | Extra CLI arguments passed to vite build |
 | `data` | label_list | no | Runtime data files |

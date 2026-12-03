@@ -6,24 +6,13 @@ module(
 bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
-bazel_dep(name = "platforms", version = "1.0.0")
 
-# Translate the pnpm lockfile that ships with rules_vite so the Vite
-# toolchain (and its transitive deps like rollup/esbuild) is available
-# hermetically to consumers.
+# npm lockfile for the example project (Vite + transitive deps).
+# External users set up their own npm; this is only for the example.
 npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
-    name = "vite_npm",
+    name = "npm",
     npmrc = "//:.npmrc",
-    pnpm_lock = "//vite/private:pnpm-lock.yaml",
+    pnpm_lock = "//examples/vite-project:pnpm-lock.yaml",
 )
-use_repo(npm, "vite_npm")
-
-vite = use_extension("@rules_vite//vite:extensions.bzl", "vite")
-vite.toolchain(
-    name = "vite",
-    vite_version = "6.3.5",
-)
-use_repo(vite, "vite_toolchains")
-
-register_toolchains("@vite_toolchains//:all")
+use_repo(npm, "npm")

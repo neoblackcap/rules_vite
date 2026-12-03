@@ -1,4 +1,7 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_vite//vite:defs.bzl", "vite_build")
+
+npm_link_all_packages()
 
 vite_build(
     name = "app",
@@ -7,4 +10,7 @@ vite_build(
         "src/main.ts",
     ],
     config = "vite.config.ts",
+    deps = [
+        ":node_modules/vite",
+    ],
 )
