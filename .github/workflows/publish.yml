@@ -18,7 +18,8 @@ jobs:
       - name: Create source archive
         run: |
           TAG=${{ github.ref_name }}
-          git archive --format=tar.gz --prefix=rules_vite-${TAG}/ -o rules_vite-${TAG}.tar.gz HEAD
+          VERSION=${TAG#v}
+          git archive --format=tar.gz --prefix=rules_vite-${VERSION}/ -o rules_vite-${TAG}.tar.gz HEAD
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
