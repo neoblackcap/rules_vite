@@ -20,11 +20,12 @@ rules_vite/
 │       └── BUILD.bazel        # Exports launcher.js
 ├── examples/
 │   └── vite-project/
-│       ├── BUILD.bazel       # npm_link_all_packages + vite_build
+│       ├── MODULE.bazel       # Independent Bazel project (local_path_override to rules_vite)
+│       ├── BUILD.bazel        # npm_link_all_packages + vite_build
 │       ├── src/
 │       ├── index.html
 │       ├── vite.config.ts
-│       ├── pnpm-lock.yaml    # Vite + transitive deps lockfile
+│       ├── pnpm-lock.yaml     # Vite + transitive deps lockfile
 │       └── pnpm-workspace.yaml
 ├── MODULE.bazel
 ├── .npmrc
@@ -108,14 +109,30 @@ module(
 bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
+```
 
-# npm lockfile for the example project (Vite + transitive deps).
-# External users set up their own npm; this is only for the example.
+The example project in `examples/vite-project/` is an independent Bazel project
+with its own `MODULE.bazel` that uses `local_path_override` to depend on
+`rules_vite` and sets up its own npm:
+
+```python
+module(
+    name = "vite-example",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_vite", version = "0.1.0")
+local_path_override(module_name = "rules_vite", path = "../..")
+
+bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
 npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "npm",
-    npmrc = "//:.npmrc",
-    pnpm_lock = "//examples/vite-project:pnpm-lock.yaml",
+    npmrc = "@rules_vite//:.npmrc",
+    pnpm_lock = "//:pnpm-lock.yaml",
 )
 use_repo(npm, "npm")
 ```
@@ -126,7 +143,7 @@ use_repo(npm, "npm")
 # In user's MODULE.bazel
 bazel_dep(name = "rules_vite", version = "0.1.0")
 
-# User sets up their own npm (or reuses rules_vite's example lockfile)
+# User sets up their own npm
 npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "npm",

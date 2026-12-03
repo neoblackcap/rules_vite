@@ -130,7 +130,8 @@ def _find_vite_dir(ctx):
         fail("Could not find Vite's package directory. File paths: %s" % [f.path for f in vite_files[:10]])
 
     # Store directory derived from vite_pkg label's package
-    store_dir = ctx.attr.vite_pkg.label.package + "/node_modules/.aspect_rules_js"
+    pkg = ctx.attr.vite_pkg.label.package
+    store_dir = (pkg + "/node_modules/.aspect_rules_js") if pkg else "node_modules/.aspect_rules_js"
     return vite_dir, store_dir
 
 def _user_packages_from_sources(sources):

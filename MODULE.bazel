@@ -6,15 +6,3 @@ module(
 bazel_dep(name = "rules_js", version = "4.0.0-alpha.1")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
-
-# npm lockfile for the example project (Vite + transitive deps).
-# External users set up their own npm; this is only for the example.
-# The repo prefix is namespaced (example_npm__) so this extension's repos
-# never collide with a consumer project's own npm extension repos.
-example_npm = use_extension("@rules_js//npm:extensions.bzl", "npm")
-example_npm.npm_translate_lock(
-    name = "example_npm",
-    npmrc = "//:.npmrc",
-    pnpm_lock = "//examples/vite-project:pnpm-lock.yaml",
-)
-use_repo(example_npm, "example_npm")

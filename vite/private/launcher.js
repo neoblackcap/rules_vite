@@ -23,6 +23,20 @@ function getViteArgs(paramsFilePath) {
   }
 }
 
+function resolveExecroot() {
+  const bindir = process.env.BAZEL_BINDIR;
+  const cwd = process.cwd();
+  if (!bindir) {
+    return cwd;
+  }
+  const depth = bindir.split('/').filter((s) => s && s !== '.').length;
+  return depth ? resolve(cwd, Array(depth).fill('..').join('/')) : cwd;
+}
+
+function toAbsolute(execrootRelativePath) {
+  return join(resolveExecroot(), execrootRelativePath);
+}
+
 function packageNameFromStoreDir(entry) {
   if (entry.startsWith('@')) {
     const rest = entry.slice(1);
@@ -77,6 +91,8 @@ function linkNodeModules(configFilePath, storeDir, userPackages = []) {
   }
 
   // Toolchain store first (vite + its transitive deps), then user packages
+  // storeDir is bin-relative (relative to cwd = bin dir)
+  // userPackages dirs are execroot-relative (include bazel-out/...)
   linkStorePackages(storeDir, nmDir);
   for (const pkg of userPackages) {
     const link = join(nmDir, pkg.name);
@@ -84,7 +100,7 @@ function linkNodeModules(configFilePath, storeDir, userPackages = []) {
       continue;
     }
     mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(resolve(pkg.dir), link);
+    symlinkSync(toAbsolute(pkg.dir), link);
   }
 }
 

@@ -1,2 +1,7 @@
 # Root BUILD file for rules_vite
-# Required by aspect_rules_js npm_translate_lock when this repo is the root module.
+# Exports .npmrc for the example project's npm setup.
+
+exports_files(
+    [".npmrc"],
+    visibility = ["//visibility:public"],
+)

@@ -31,12 +31,12 @@ use_repo(npm, "npm")
 ```
 
 Vite must be available in your `node_modules`. You can use the pre-vendored
-lockfile from rules_vite (see below) or set up your own.
+lockfile from the example project (see below) or set up your own.
 
 ### Using the pre-vendored Vite lockfile
 
-rules_vite ships a pnpm lockfile for Vite + all transitive deps. Reuse it in
-your `MODULE.bazel`:
+The example project in `examples/vite-project/` ships a pnpm lockfile for
+Vite + all transitive deps. Reuse it in your `MODULE.bazel`:
 
 ```python
 npm.npm_translate_lock(
@@ -87,10 +87,12 @@ it via `DefaultInfo.files` or chain it into other rules (e.g. `pkg_tar`).
 
 ## Example
 
-See [`examples/vite-project/`](examples/vite-project/) for a complete example:
+See [`examples/vite-project/`](examples/vite-project/) for a complete example.
+It is an independent Bazel project with its own `MODULE.bazel`:
 
 ```bash
-bazel build //examples/vite-project:app
+cd examples/vite-project
+bazel build //:app
 ```
 
 ## License
